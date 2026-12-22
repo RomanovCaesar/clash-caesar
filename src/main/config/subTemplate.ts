@@ -476,6 +476,19 @@ let subTemplateConfigVersion = 0
 // 与 profile.yaml 共用写队列（见 runtimeConfigQueue.ts）：模版选择与订阅内容共同决定运行配置
 const subTemplateWriteQueue = runtimeConfigWriteQueue
 
+// 链接与自动更新设置；没有链接时其余几项没有意义，一并去掉
+function normalizeUpdateSource(item: Record<string, unknown>): Partial<ISubTemplateItem> {
+  const edited = item.edited === true ? { edited: true } : {}
+  if (typeof item.url !== 'string' || item.url === '') return edited
+  const { interval } = item
+  return {
+    url: item.url,
+    autoUpdate: item.autoUpdate === true,
+    ...(typeof interval === 'number' || typeof interval === 'string' ? { interval } : {}),
+    ...edited
+  }
+}
+
 function normalizeConfig(raw: unknown): ISubTemplateConfig {
   const config = isMapping(raw) ? raw : {}
   const items = Array.isArray(config.items)
@@ -484,7 +497,8 @@ function normalizeConfig(raw: unknown): ISubTemplateConfig {
         .map((item) => ({
           id: String(item.id),
           name: typeof item.name === 'string' ? item.name : String(item.id),
-          updated: typeof item.updated === 'number' ? item.updated : 0
+          updated: typeof item.updated === 'number' ? item.updated : 0,
+          ...normalizeUpdateSource(item)
         }))
         .filter((item) => item.id && item.id !== SUB_TEMPLATE_BUILTIN_ID)
     : []
@@ -570,18 +584,20 @@ export async function getSubTemplateContent(
   return await readFile(subTemplatePath(id), 'utf-8')
 }
 
-// 导入：preview 时只返回清理结果，不保存
+// 导入：preview 时只返回清理结果，不保存。从链接下载的模版记下链接供之后更新，自动更新默认关闭
 export async function importSubTemplate(
   name: string,
   content: string,
-  preview = false
+  preview = false,
+  url?: string
 ): Promise<{ content: string; stats: ISubTemplateStats; item?: ISubTemplateItem }> {
   const cleaned = cleanSubTemplate(content)
   if (preview) return cleaned
   const item: ISubTemplateItem = {
     id: Date.now().toString(16),
     name: cleanTemplateName(name),
-    updated: Date.now()
+    updated: Date.now(),
+    url: cleanTemplateUrl(url)
   }
   await atomicWriteFile(subTemplatePath(item.id), cleaned.content, { encoding: 'utf8' })
   await updateSubTemplateConfig((config) => ({ ...config, items: [...config.items, item] }))
@@ -610,21 +626,103 @@ export async function setSubTemplateContent(id: string, content: string): Promis
   await updateSubTemplateConfig(async (config) => {
     const item = config.items.find((i) => i.id === id)
     if (!item) throw new Error('Template not found')
-    await atomicWriteFile(subTemplatePath(id), content, { encoding: 'utf8' })
+    const path = subTemplatePath(id)
+    // 没有改动的保存不算本地修改
+    if (existsSync(path) && (await readFile(path, 'utf-8')) === content) return config
+    await atomicWriteFile(path, content, { encoding: 'utf8' })
     item.updated = Date.now()
+    item.edited = true
     return config
   })
 }
 
-export async function renameSubTemplate(id: string, name: string): Promise<void> {
-  const cleaned = cleanTemplateName(name)
-  await updateSubTemplateConfig((config) => {
+function cleanTemplateUrl(url: string | undefined): string | undefined {
+  const trimmed = url?.trim()
+  if (!trimmed) return undefined
+  let protocol = ''
+  try {
+    protocol = new URL(trimmed).protocol
+  } catch {
+    // 下面统一报错
+  }
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error('模版链接必须以 http:// 或 https:// 开头')
+  }
+  return trimmed
+}
+
+// 修改名称、链接和自动更新设置；清空链接会一并关闭自动更新
+export async function setSubTemplateInfo(
+  id: string,
+  info: ISubTemplateInfo
+): Promise<ISubTemplateItem> {
+  const name = cleanTemplateName(info.name)
+  const url = cleanTemplateUrl(info.url)
+  const next = await updateSubTemplateConfig((config) => {
     const item = config.items.find((i) => i.id === id)
     if (!item) throw new Error('Template not found')
-    item.name = cleaned
-    item.updated = Date.now()
+    item.name = name
+    item.url = url
+    item.autoUpdate = info.autoUpdate
+    item.interval = info.interval
     return config
   })
+  return next.items.find((i) => i.id === id) as ISubTemplateItem
+}
+
+interface ReplacedSubTemplate {
+  changed: boolean
+  content: string
+  previous: { content?: string; updated: number; edited?: boolean }
+}
+
+// 用刚从 url 下载的内容替换模版；清理或校验不通过时抛出错误，不动原来的文件
+export async function replaceSubTemplateContent(
+  id: string,
+  url: string,
+  downloaded: string,
+  overwriteEdited: boolean
+): Promise<ReplacedSubTemplate> {
+  const { content } = cleanSubTemplate(downloaded)
+  const path = subTemplatePath(id)
+  let previous: ReplacedSubTemplate['previous'] = { updated: 0 }
+  await updateSubTemplateConfig(async (config) => {
+    const item = config.items.find((i) => i.id === id)
+    if (!item) throw new Error('Template not found')
+    // 下载期间用户可能改了链接或内容
+    if (item.url !== url) throw new Error('模版链接已更改，请重新更新')
+    if (item.edited && !overwriteEdited) throw new Error('模版在本地修改过，未覆盖')
+    previous = {
+      content: existsSync(path) ? await readFile(path, 'utf-8') : undefined,
+      updated: item.updated,
+      edited: item.edited
+    }
+    if (previous.content !== content) await atomicWriteFile(path, content, { encoding: 'utf8' })
+    item.updated = Date.now()
+    item.edited = undefined
+    return config
+  })
+  return { changed: previous.content !== content, content, previous }
+}
+
+// 撤销一次 replaceSubTemplateContent；之后内容又被改过、或原来没有内容时不处理，返回 false
+export async function restoreSubTemplateContent(
+  id: string,
+  { content, previous }: ReplacedSubTemplate
+): Promise<boolean> {
+  const path = subTemplatePath(id)
+  let restored = false
+  await updateSubTemplateConfig(async (config) => {
+    const item = config.items.find((i) => i.id === id)
+    if (!item || previous.content === undefined || !existsSync(path)) return config
+    if ((await readFile(path, 'utf-8')) !== content) return config
+    await atomicWriteFile(path, previous.content, { encoding: 'utf8' })
+    item.updated = previous.updated
+    item.edited = previous.edited
+    restored = true
+    return config
+  })
+  return restored
 }
 
 // 删除模版；全局模版是它时回落到内置模版。订阅上残留的引用在套用时按"跟随全局"处理。

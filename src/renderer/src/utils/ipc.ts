@@ -86,10 +86,12 @@ interface IpcApi {
   importSubTemplate: (
     name: string,
     content: string,
-    preview?: boolean
+    preview?: boolean,
+    url?: string
   ) => Promise<{ content: string; stats: ISubTemplateStats; item?: ISubTemplateItem }>
   fetchSubTemplateUrl: (url: string) => Promise<string>
-  renameSubTemplate: (id: string, name: string) => Promise<void>
+  updateSubTemplate: (id: string, overwriteEdited?: boolean) => Promise<void>
+  updateSubTemplateInfo: (id: string, info: ISubTemplateInfo) => Promise<void>
   removeSubTemplate: (id: string) => Promise<void>
   // File
   getFileStr: (path: string) => Promise<string>
@@ -273,7 +275,8 @@ export const {
   setSubTemplateContent,
   importSubTemplate,
   fetchSubTemplateUrl,
-  renameSubTemplate,
+  updateSubTemplate,
+  updateSubTemplateInfo,
   removeSubTemplate,
   // File
   getFileStr,

@@ -24,6 +24,9 @@ export {
   setSubTemplateContent,
   importSubTemplate,
   fetchSubTemplateUrl,
-  renameSubTemplate,
+  setSubTemplateInfo,
+  replaceSubTemplateContent,
+  restoreSubTemplateContent,
+  resolveSubTemplateId,
   removeSubTemplate
 } from './subTemplate'

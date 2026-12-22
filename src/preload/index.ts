@@ -57,7 +57,8 @@ const validInvokeChannels = [
   'setSubTemplateContent',
   'importSubTemplate',
   'fetchSubTemplateUrl',
-  'renameSubTemplate',
+  'updateSubTemplate',
+  'updateSubTemplateInfo',
   'removeSubTemplate',
   // File
   'getFileStr',

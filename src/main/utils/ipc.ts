@@ -48,7 +48,6 @@ import {
   setSubTemplateContent,
   importSubTemplate,
   fetchSubTemplateUrl,
-  renameSubTemplate,
   removeSubTemplate,
   convertMrsRuleset
 } from '../config'
@@ -125,6 +124,7 @@ import { clearWallpaper, getWallpaperDataURL, setWallpaper } from '../sys/wallpa
 import { startMonitor } from '../resolve/trafficMonitor'
 import { closeFloatingWindow, showContextMenu, showFloatingWindow } from '../resolve/floatingWindow'
 import { addProfileUpdater, removeProfileUpdater } from '../core/profileUpdater'
+import { updateSubTemplate, updateSubTemplateInfo } from '../core/subTemplateUpdater'
 import {
   previewPlugin,
   installPlugin,
@@ -283,7 +283,8 @@ const asyncHandlers: Record<string, AsyncFn> = {
   setSubTemplateContent,
   importSubTemplate,
   fetchSubTemplateUrl,
-  renameSubTemplate,
+  updateSubTemplate,
+  updateSubTemplateInfo,
   removeSubTemplate,
   // File
   getFileStr,

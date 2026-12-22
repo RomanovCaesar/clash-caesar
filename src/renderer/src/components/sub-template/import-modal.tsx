@@ -14,8 +14,8 @@ import { useTranslation } from 'react-i18next'
 import { BaseEditor } from '../base/base-editor'
 
 interface Props {
-  // 原始内容（完整订阅或模版）与建议的名称
-  source: { name: string; content: string }
+  // 原始内容（完整订阅或模版）与建议的名称；从链接下载时带上链接
+  source: { name: string; content: string; url?: string }
   onImported: (item: ISubTemplateItem) => void
   onClose: () => void
 }
@@ -40,7 +40,7 @@ const ImportModal: React.FC<Props> = (props) => {
   const onSave = async (): Promise<void> => {
     setSaving(true)
     try {
-      const result = await importSubTemplate(name, source.content)
+      const result = await importSubTemplate(name, source.content, false, source.url)
       if (result.item) onImported(result.item)
       onClose()
     } catch (e) {

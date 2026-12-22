@@ -21,8 +21,8 @@ import {
   readTextFile
 } from '@renderer/utils/ipc'
 import { useTranslation } from 'react-i18next'
-import { isValidCron } from 'cron-validator'
 import SettingItem from '../base/base-setting-item'
+import IntervalInput from '../base/interval-input'
 
 interface Props {
   item: IProfileItem
@@ -207,59 +207,11 @@ const EditInfoModal: React.FC<Props> = (props) => {
               {values.autoUpdate && (
                 <>
                   <SettingItem title={t('profiles.editInfo.interval')}>
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        size="sm"
-                        type="text"
-                        className={cn(
-                          inputWidth,
-                          // 不合法
-                          typeof values.interval === 'string' &&
-                            !/^\d+$/.test(values.interval) &&
-                            !isValidCron(values.interval, { seconds: false }) &&
-                            'border-red-500'
-                        )}
-                        value={values.interval?.toString() ?? ''}
-                        onValueChange={(v) => {
-                          // 输入限制
-                          if (/^[\d\s*\-,/]*$/.test(v)) {
-                            // 纯数字
-                            if (/^\d+$/.test(v)) {
-                              setValues({ ...values, interval: parseInt(v, 10) || 0 })
-                              return
-                            }
-                            // 非纯数字
-                            try {
-                              setValues({ ...values, interval: v })
-                            } catch {
-                              // ignore
-                            }
-                          }
-                        }}
-                        placeholder={t('profiles.editInfo.intervalPlaceholder')}
-                      />
-
-                      {/* 动态提示信息 */}
-                      <div
-                        className="text-xs"
-                        style={{
-                          color:
-                            typeof values.interval === 'string' &&
-                            !/^\d+$/.test(values.interval) &&
-                            !isValidCron(values.interval, { seconds: false })
-                              ? '#ef4444'
-                              : '#6b7280'
-                        }}
-                      >
-                        {typeof values.interval === 'number'
-                          ? t('profiles.editInfo.intervalMinutes')
-                          : /^\d+$/.test(values.interval?.toString() || '')
-                            ? t('profiles.editInfo.intervalMinutes')
-                            : isValidCron(values.interval?.toString() || '', { seconds: false })
-                              ? t('profiles.editInfo.intervalCron')
-                              : t('profiles.editInfo.intervalHint')}
-                      </div>
-                    </div>
+                    <IntervalInput
+                      className={inputWidth}
+                      value={values.interval}
+                      onChange={(v) => setValues({ ...values, interval: v })}
+                    />
                   </SettingItem>
                   <SettingItem title={t('profiles.editInfo.fixedInterval')}>
                     <Switch

@@ -7,20 +7,17 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader
+  Tooltip
 } from '@heroui/react'
+import BaseConfirmModal from '@renderer/components/base/base-confirm-modal'
 import { toast } from '@renderer/components/base/toast'
-import { IoMdMore } from 'react-icons/io'
+import { IoMdMore, IoMdRefresh } from 'react-icons/io'
 import dayjs from '@renderer/utils/dayjs'
 import React, { Key, useState } from 'react'
-import { mihomoHotReloadConfig, removeSubTemplate, renameSubTemplate } from '@renderer/utils/ipc'
+import { mihomoHotReloadConfig, removeSubTemplate, updateSubTemplate } from '@renderer/utils/ipc'
 import { useTranslation } from 'react-i18next'
 import EditorModal from './editor-modal'
+import InfoModal from './info-modal'
 
 interface Props {
   // 内置模版没有 item
@@ -38,8 +35,21 @@ const TemplateItem: React.FC<Props> = (props) => {
   const { t } = useTranslation()
   const builtin = !item
   const [openEditor, setOpenEditor] = useState(false)
-  const [renaming, setRenaming] = useState(false)
-  const [newName, setNewName] = useState(name)
+  const [openInfo, setOpenInfo] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const [confirmUpdate, setConfirmUpdate] = useState(false)
+
+  const onUpdate = async (overwriteEdited: boolean): Promise<void> => {
+    setUpdating(true)
+    try {
+      await updateSubTemplate(id, overwriteEdited)
+    } catch (e) {
+      toast.error(String(e), t('subTemplate.error.updateFailed'))
+    } finally {
+      setUpdating(false)
+      onChanged()
+    }
+  }
 
   const onMenuAction = async (key: Key): Promise<void> => {
     try {
@@ -47,9 +57,8 @@ const TemplateItem: React.FC<Props> = (props) => {
         case 'edit':
           setOpenEditor(true)
           break
-        case 'rename':
-          setNewName(name)
-          setRenaming(true)
+        case 'info':
+          setOpenInfo(true)
           break
         case 'set-global':
           await onSetGlobal()
@@ -67,7 +76,7 @@ const TemplateItem: React.FC<Props> = (props) => {
 
   const menuItems = [
     { key: 'edit', label: builtin ? t('subTemplate.menu.view') : t('subTemplate.menu.edit') },
-    ...(builtin ? [] : [{ key: 'rename', label: t('subTemplate.menu.rename') }]),
+    ...(builtin ? [] : [{ key: 'info', label: t('profiles.editInfo.title') }]),
     ...(isGlobal ? [] : [{ key: 'set-global', label: t('subTemplate.menu.setGlobal') }]),
     ...(builtin ? [] : [{ key: 'delete', label: t('common.delete') }])
   ]
@@ -86,43 +95,19 @@ const TemplateItem: React.FC<Props> = (props) => {
           }}
         />
       )}
-      {renaming && (
-        <Modal
-          backdrop="blur"
-          classNames={{ backdrop: 'top-[48px]' }}
-          hideCloseButton
-          isOpen={true}
-          onOpenChange={() => setRenaming(false)}
-        >
-          <ModalContent>
-            <ModalHeader className="flex app-drag">{t('subTemplate.menu.rename')}</ModalHeader>
-            <ModalBody>
-              <Input size="sm" value={newName} onValueChange={setNewName} />
-            </ModalBody>
-            <ModalFooter>
-              <Button size="sm" variant="light" onPress={() => setRenaming(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                size="sm"
-                color="primary"
-                isDisabled={newName.trim() === ''}
-                onPress={async () => {
-                  try {
-                    await renameSubTemplate(id, newName)
-                    setRenaming(false)
-                    onChanged()
-                  } catch (e) {
-                    toast.error(String(e))
-                  }
-                }}
-              >
-                {t('common.save')}
-              </Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
+      {openInfo && item && (
+        <InfoModal item={item} onSaved={onChanged} onClose={() => setOpenInfo(false)} />
       )}
+      <BaseConfirmModal
+        isOpen={confirmUpdate}
+        title={t('subTemplate.update.confirmTitle')}
+        content={t('subTemplate.update.confirmContent')}
+        onCancel={() => setConfirmUpdate(false)}
+        onConfirm={() => {
+          setConfirmUpdate(false)
+          onUpdate(true)
+        }}
+      />
       <Card
         as="div"
         fullWidth
@@ -140,24 +125,43 @@ const TemplateItem: React.FC<Props> = (props) => {
             >
               {name}
             </h3>
-            <Dropdown>
-              <DropdownTrigger>
-                <Button isIconOnly size="sm" variant="light" color="default">
-                  <IoMdMore color="default" className="text-[24px]" />
-                </Button>
-              </DropdownTrigger>
-              <DropdownMenu onAction={onMenuAction}>
-                {menuItems.map((menu) => (
-                  <DropdownItem
-                    key={menu.key}
-                    color={menu.key === 'delete' ? 'danger' : 'default'}
-                    className={menu.key === 'delete' ? 'text-danger' : ''}
+            <div className="flex">
+              {item?.url && (
+                <Tooltip placement="left" content={dayjs(item.updated).fromNow()}>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="light"
+                    color="default"
+                    isDisabled={updating}
+                    onPress={() => (item.edited ? setConfirmUpdate(true) : onUpdate(false))}
                   >
-                    {menu.label}
-                  </DropdownItem>
-                ))}
-              </DropdownMenu>
-            </Dropdown>
+                    <IoMdRefresh
+                      color="default"
+                      className={`text-[24px] ${updating ? 'animate-spin' : ''}`}
+                    />
+                  </Button>
+                </Tooltip>
+              )}
+              <Dropdown>
+                <DropdownTrigger>
+                  <Button isIconOnly size="sm" variant="light" color="default">
+                    <IoMdMore color="default" className="text-[24px]" />
+                  </Button>
+                </DropdownTrigger>
+                <DropdownMenu onAction={onMenuAction}>
+                  {menuItems.map((menu) => (
+                    <DropdownItem
+                      key={menu.key}
+                      color={menu.key === 'delete' ? 'danger' : 'default'}
+                      className={menu.key === 'delete' ? 'text-danger' : ''}
+                    >
+                      {menu.label}
+                    </DropdownItem>
+                  ))}
+                </DropdownMenu>
+              </Dropdown>
+            </div>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
@@ -169,6 +173,11 @@ const TemplateItem: React.FC<Props> = (props) => {
               {isGlobal && (
                 <Chip size="sm" variant="flat" color="primary">
                   {t('subTemplate.labels.global')}
+                </Chip>
+              )}
+              {item?.url && item.edited && (
+                <Chip size="sm" variant="flat" color="warning">
+                  {t('subTemplate.labels.edited')}
                 </Chip>
               )}
             </div>

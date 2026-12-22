@@ -1,4 +1,3 @@
-import { Cron } from 'croner'
 import {
   addProfileItem,
   getAppConfig,
@@ -7,26 +6,11 @@ import {
   getProfileItem
 } from '../config'
 import { logger } from '../utils/logger'
+import { intervalDelayMs, MAX_TIMER_DELAY_MS, startUpdateTimer } from './updateTimer'
 
-const intervalPool: Record<string, Cron | NodeJS.Timeout> = {}
+const intervalPool: Record<string, () => void> = {}
 const delayedUpdatePool: Record<string, NodeJS.Timeout> = {}
 const updatingProfileIds = new Set<string>()
-
-// 定时触发的订阅刷新至少间隔 1 分钟
-const MIN_INTERVAL_MS = 60 * 1000
-const MAX_TIMER_DELAY_MS = 2_147_483_647
-
-function safeIntervalMs(minutes: unknown): number {
-  const requestedMs = Number(minutes) * 60 * 1000
-  if (!Number.isFinite(requestedMs) || requestedMs <= 0) return MIN_INTERVAL_MS
-  return Math.min(Math.max(requestedMs, MIN_INTERVAL_MS), MAX_TIMER_DELAY_MS)
-}
-
-function intervalDelayMs(interval: unknown): number | undefined {
-  const minutes = Number(interval)
-  if (!Number.isFinite(minutes) || minutes <= 0) return undefined
-  return safeIntervalMs(minutes)
-}
 
 async function updateProfile(id: string): Promise<void> {
   if (updatingProfileIds.has(id)) return
@@ -78,23 +62,8 @@ function scheduleProfileUpdate(item: IProfileItem): void {
 
   const itemId = item.id
   const logLabel = `profile ${itemId}`
-  const delayMs = intervalDelayMs(item.interval)
-  if (delayMs) {
-    intervalPool[itemId] = setInterval(updateTask(itemId, logLabel), delayMs)
-    return
-  }
-
-  if (typeof item.interval !== 'string') return
-
-  const cronExpression = item.interval.trim()
-  // 只接受 5 段 cron；6 段 cron 带秒，会绕过 UI 造成秒级刷新。
-  if (cronExpression.split(/\s+/).length !== 5) return
-
-  try {
-    intervalPool[itemId] = new Cron(cronExpression, updateTask(itemId, logLabel))
-  } catch {
-    // ignore invalid cron
-  }
+  const stop = startUpdateTimer(item.interval, updateTask(itemId, logLabel))
+  if (stop) intervalPool[itemId] = stop
 }
 
 function scheduleDelayedCurrentUpdate(item: IProfileItem): void {
@@ -178,14 +147,8 @@ export async function addProfileUpdater(item: IProfileItem): Promise<void> {
 }
 
 export async function removeProfileUpdater(id: string): Promise<void> {
-  if (intervalPool[id]) {
-    if (intervalPool[id] instanceof Cron) {
-      ;(intervalPool[id] as Cron).stop()
-    } else {
-      clearInterval(intervalPool[id] as NodeJS.Timeout)
-    }
-    delete intervalPool[id]
-  }
+  intervalPool[id]?.()
+  delete intervalPool[id]
   if (delayedUpdatePool[id]) {
     clearTimeout(delayedUpdatePool[id])
     delete delayedUpdatePool[id]

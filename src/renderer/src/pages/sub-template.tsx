@@ -53,7 +53,7 @@ const SubTemplate: React.FC = () => {
   const profiles = profileConfig?.items ?? []
   const [url, setUrl] = useState('')
   const [fetching, setFetching] = useState(false)
-  const [source, setSource] = useState<{ name: string; content: string }>()
+  const [source, setSource] = useState<{ name: string; content: string; url?: string }>()
 
   const builtinName = t('subTemplate.builtin')
 
@@ -62,7 +62,7 @@ const SubTemplate: React.FC = () => {
     try {
       const content = await fetchSubTemplateUrl(url)
       const fileName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '')
-      setSource({ name: fileName.replace(/\.(ya?ml)$/i, '') || 'Template', content })
+      setSource({ name: fileName.replace(/\.(ya?ml)$/i, '') || 'Template', content, url })
     } catch (e) {
       toast.error(String(e), t('subTemplate.error.importFailed'))
     } finally {

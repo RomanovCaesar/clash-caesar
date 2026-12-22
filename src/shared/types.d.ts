@@ -634,7 +634,17 @@ interface ISubTemplateItem {
   id: string
   name: string
   updated: number
+  // 模版的下载链接；从文件或订阅生成的模版没有
+  url?: string
+  // 从链接自动更新，默认关闭
+  autoUpdate?: boolean
+  // 更新间隔：分钟数或 5 段 cron
+  interval?: number | string
+  // 上次下载之后在本地改过内容：自动更新会跳过，避免覆盖修改
+  edited?: boolean
 }
+
+type ISubTemplateInfo = Pick<ISubTemplateItem, 'name' | 'url' | 'autoUpdate' | 'interval'>
 
 interface ISubTemplateConfig {
   // 订阅模版总开关，默认关闭
