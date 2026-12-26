@@ -855,6 +855,8 @@
   "proxies.map.show": "نمایش نقشه گره‌ها",
   "proxies.map.groupByCountry": "گروه‌بندی گره‌ها بر اساس کشور خروجی",
   "proxies.map.group": "گروهی که نقشه کنترل می‌کند",
+  "proxies.map.switchTo3d": "نمایش کره سه‌بعدی",
+  "proxies.map.switchTo2d": "نمایش نقشه تخت",
   "proxies.map.refresh": "استعلام دوباره موقعیت خروجی همه گره‌ها",
   "proxies.map.probing": "در حال استعلام موقعیت خروجی گره‌ها {{done}}/{{total}}",
   "proxies.map.exitIp": "IP خروجی",

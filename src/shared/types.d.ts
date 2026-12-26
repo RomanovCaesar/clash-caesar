@@ -343,6 +343,8 @@ interface IAppConfig {
   nodeMapGroup?: string
   // 代理组页是否显示节点地图，默认显示
   showNodeMap?: boolean
+  // 节点地图显示为三维地球，默认平面
+  nodeMap3d?: boolean
   // 代理组内的节点按出口国家分组显示，默认开启
   groupProxiesByCountry?: boolean
   proxyDisplayMode: 'simple' | 'full'

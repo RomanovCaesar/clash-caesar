@@ -861,6 +861,8 @@
   "proxies.map.show": "Показывать карту узлов",
   "proxies.map.groupByCountry": "Группировать узлы по стране выхода",
   "proxies.map.group": "Группа, управляемая картой",
+  "proxies.map.switchTo3d": "Переключить на 3D-глобус",
+  "proxies.map.switchTo2d": "Переключить на плоскую карту",
   "proxies.map.refresh": "Заново определить местоположение выхода всех узлов",
   "proxies.map.probing": "Определение местоположения узлов {{done}}/{{total}}",
   "proxies.map.exitIp": "IP выхода",

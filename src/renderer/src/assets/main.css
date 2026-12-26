@@ -197,3 +197,21 @@
     width: 0%;
   }
 }
+
+/* 节点地图的三维地球 */
+.node-globe {
+  --globe-lit: #ffffff;
+  --globe-dim: hsl(var(--heroui-default-200));
+  --globe-land: hsl(var(--heroui-default-300));
+  --globe-active: color-mix(in srgb, hsl(var(--heroui-primary)) 32%, var(--globe-land));
+  --globe-border: hsl(var(--heroui-default-100));
+  --globe-grid: hsl(var(--heroui-foreground) / 0.1);
+  --globe-shade: rgb(30 40 70 / 0.26);
+}
+
+.dark .node-globe {
+  --globe-lit: hsl(var(--heroui-default-200));
+  --globe-dim: hsl(var(--heroui-default-50));
+  --globe-border: hsl(var(--heroui-default-200));
+  --globe-shade: rgb(0 0 0 / 0.5);
+}

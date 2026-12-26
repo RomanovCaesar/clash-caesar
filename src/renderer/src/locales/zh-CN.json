@@ -876,6 +876,8 @@
   "proxies.map.show": "显示节点地图",
   "proxies.map.groupByCountry": "节点按出口国家分组",
   "proxies.map.group": "地图操作的分组",
+  "proxies.map.switchTo3d": "切换到三维地球",
+  "proxies.map.switchTo2d": "切换到平面地图",
   "proxies.map.refresh": "重新查询所有节点的出口位置",
   "proxies.map.probing": "正在查询节点出口位置 {{done}}/{{total}}",
   "proxies.map.exitIp": "出口 IP",

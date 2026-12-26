@@ -876,6 +876,8 @@
   "proxies.map.show": "Show node map",
   "proxies.map.groupByCountry": "Group nodes by exit country",
   "proxies.map.group": "Group controlled by the map",
+  "proxies.map.switchTo3d": "Switch to the 3D globe",
+  "proxies.map.switchTo2d": "Switch to the flat map",
   "proxies.map.refresh": "Look up the exit location of every node again",
   "proxies.map.probing": "Looking up node exit locations {{done}}/{{total}}",
   "proxies.map.exitIp": "Exit IP",

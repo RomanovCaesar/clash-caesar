@@ -1,13 +1,8 @@
 import { Button, Select, SelectItem, Spinner, Tooltip } from '@heroui/react'
-import { geoNaturalEarth1, geoPath, select, zoom, zoomIdentity, type ZoomTransform } from 'd3'
-import { feature } from 'topojson-client'
-import type { GeometryCollection, Topology } from 'topojson-specification'
-import type { Feature, FeatureCollection, Geometry } from 'geojson'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IoEyeOffOutline, IoEyeOutline } from 'react-icons/io5'
 import { MdRefresh } from 'react-icons/md'
-import worldTopology from 'world-atlas/countries-110m.json'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { refreshNodeGeo } from '@renderer/utils/ipc'
 import {
@@ -21,6 +16,9 @@ import {
   UNKNOWN_REGION
 } from '@renderer/utils/node-geo'
 import { maskIp } from '../../../../shared/nodeGeo'
+import FlatMap from './flat-map'
+import GlobeMap from './globe-map'
+import type { MapRegion } from './map-marker'
 
 interface Props {
   groups: IMihomoMixedGroup[]
@@ -30,16 +28,6 @@ interface Props {
   // 一个区域有多个节点时，在左边列表展开该区域让用户选择
   onRevealRegion: (group: string, region: string) => void
 }
-
-const topology = worldTopology as unknown as Topology<{ countries: GeometryCollection }>
-// 南极洲没有节点，去掉后地图能放得更大
-const WORLD = (() => {
-  const collection = feature(topology, topology.objects.countries) as FeatureCollection<Geometry>
-  return {
-    ...collection,
-    features: collection.features.filter((f) => f.id !== '010')
-  } as FeatureCollection<Geometry>
-})()
 
 // 选中的分组当前实际使用的节点（选中的是子分组时沿着子分组往下找）
 function resolveNow(groups: IMihomoMixedGroup[], group: IMihomoMixedGroup): string {
@@ -56,12 +44,10 @@ const NodeMap: React.FC<Props> = (props) => {
   const { groups, geo, status, onSelect, onRevealRegion } = props
   const { t, i18n } = useTranslation()
   const { appConfig, patchAppConfig } = useAppConfig()
-  const { nodeMapGroup, hideExitIp = true } = appConfig || {}
+  const { nodeMapGroup, nodeMap3d = false, hideExitIp = true } = appConfig || {}
   const [revealIp, setRevealIp] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const svgRef = useRef<SVGSVGElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [transform, setTransform] = useState<ZoomTransform>(zoomIdentity)
 
   const selectGroups = useMemo(
     () => groups.filter((g) => g.type === 'Selector' && g.name !== 'GLOBAL'),
@@ -108,45 +94,31 @@ const NodeMap: React.FC<Props> = (props) => {
     return (): void => observer.disconnect()
   }, [])
 
-  const { projection, path } = useMemo(() => {
-    const projection = geoNaturalEarth1().fitSize(
-      [Math.max(size.width, 1), Math.max(size.height, 1)],
-      WORLD
-    )
-    return { projection, path: geoPath(projection) }
-  }, [size])
-
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const behavior = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([1, 8])
-      .translateExtent([
-        [0, 0],
-        [size.width, size.height]
-      ])
-      .on('zoom', (event) => setTransform(event.transform))
-    const selection = select(svg)
-    selection.call(behavior)
-    return (): void => {
-      selection.on('.zoom', null)
-    }
-  }, [size])
-
-  const markers = useMemo(() => {
-    const list: { key: string; x: number; y: number; names: string[] }[] = []
+  const unknownLabel = t('proxies.map.unknownRegion')
+  const mapRegions = useMemo(() => {
+    const list: MapRegion[] = []
     regions.forEach((names, key) => {
       const point = regionPoint(key)
-      const projected = point ? projection(point) : null
-      if (!projected) return
-      const [x, y] = transform.apply(projected)
-      list.push({ key, x, y, names })
+      if (!point) return
+      const label = regionLabel(key, i18n.language, unknownLabel)
+      list.push({ key, label, point, count: names.length, current: key === nowRegion })
     })
     // 当前区域最后画，叠在其它标记上面
-    return list.sort((a, b) => Number(a.key === nowRegion) - Number(b.key === nowRegion))
-  }, [regions, projection, transform, nowRegion])
+    return list.sort((a, b) => Number(a.current) - Number(b.current))
+  }, [regions, nowRegion, i18n.language, unknownLabel])
 
-  const unknownLabel = t('proxies.map.unknownRegion')
+  const targetName = target?.name
+  const onPressRegion = useCallback(
+    (key: string): void => {
+      const names = regions.get(key)
+      if (!targetName || !names) return
+      if (names.length === 1) void onSelect(targetName, names[0])
+      else onRevealRegion(targetName, key)
+    },
+    [regions, targetName, onSelect, onRevealRegion]
+  )
+
+  const WorldMap = nodeMap3d ? GlobeMap : FlatMap
   const showIp = nowGeo?.ip ? (hideExitIp && !revealIp ? maskIp(nowGeo.ip) : nowGeo.ip) : ''
 
   return (
@@ -166,6 +138,19 @@ const NodeMap: React.FC<Props> = (props) => {
             <SelectItem key={g.name}>{g.name}</SelectItem>
           ))}
         </Select>
+        <Tooltip content={t(nodeMap3d ? 'proxies.map.switchTo2d' : 'proxies.map.switchTo3d')}>
+          <Button
+            size="sm"
+            isIconOnly
+            variant={nodeMap3d ? 'flat' : 'light'}
+            color={nodeMap3d ? 'primary' : 'default'}
+            className="font-bold"
+            aria-pressed={nodeMap3d}
+            onPress={() => void patchAppConfig({ nodeMap3d: !nodeMap3d })}
+          >
+            3D
+          </Button>
+        </Tooltip>
         <Tooltip
           content={
             status?.running
@@ -217,66 +202,15 @@ const NodeMap: React.FC<Props> = (props) => {
         ref={containerRef}
         className="relative flex-1 min-h-0 overflow-hidden rounded-xl bg-content2"
       >
-        <svg ref={svgRef} width={size.width} height={size.height} className="cursor-grab">
-          <g transform={transform.toString()}>
-            {WORLD.features.map((f: Feature<Geometry>) => (
-              <path
-                key={String(f.id)}
-                d={path(f) ?? undefined}
-                vectorEffect="non-scaling-stroke"
-                style={{
-                  fill: highlighted.has(String(f.id))
-                    ? 'hsl(var(--heroui-primary) / 0.28)'
-                    : 'hsl(var(--heroui-default-200))',
-                  stroke: 'hsl(var(--heroui-content2))',
-                  strokeWidth: 0.6
-                }}
-              />
-            ))}
-          </g>
-          {markers.map((marker) => {
-            const current = marker.key === nowRegion
-            const label = regionLabel(marker.key, i18n.language, unknownLabel)
-            return (
-              <g
-                key={marker.key}
-                transform={`translate(${marker.x},${marker.y})`}
-                className="cursor-pointer"
-                onClick={() => {
-                  if (!target) return
-                  if (marker.names.length === 1) void onSelect(target.name, marker.names[0])
-                  else onRevealRegion(target.name, marker.key)
-                }}
-              >
-                <title>{`${label} · ${marker.names.length}`}</title>
-                {/* 倒三角标记，尖端落在坐标点上 */}
-                <path
-                  d="M -6 -11 L 6 -11 L 0 0 Z"
-                  style={{
-                    fill: current ? 'hsl(var(--heroui-primary))' : 'hsl(var(--heroui-content1))',
-                    stroke: current
-                      ? 'hsl(var(--heroui-primary-foreground))'
-                      : 'hsl(var(--heroui-foreground) / 0.8)',
-                    strokeWidth: 1.4
-                  }}
-                />
-                {marker.names.length > 1 && (
-                  <text
-                    x={8}
-                    y={-3}
-                    style={{
-                      fill: 'hsl(var(--heroui-foreground) / 0.85)',
-                      fontSize: 10,
-                      fontWeight: 600
-                    }}
-                  >
-                    {marker.names.length}
-                  </text>
-                )}
-              </g>
-            )
-          })}
-        </svg>
+        {size.width > 0 && size.height > 0 && (
+          <WorldMap
+            width={size.width}
+            height={size.height}
+            regions={mapRegions}
+            highlighted={highlighted}
+            onPressRegion={onPressRegion}
+          />
+        )}
         {status?.running && (
           <div className="absolute left-2 bottom-2 rounded-md bg-content1/80 px-2 py-1 text-xs text-foreground-500">
             {t('proxies.map.probing', { done: status.done, total: status.total })}
